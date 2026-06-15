@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ACCOUNT TRANSFER SERVER</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            background-color: #050b14; 
+            color: #94a3b8; 
+            font-family: 'Inter', sans-serif; 
+            margin: 0; 
+            padding: 0; 
+            overflow: hidden; 
+        }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+        
+        /* Scrollbar kustom untuk Terminal */
+        .terminal-scroll::-webkit-scrollbar { width: 6px; }
+        .terminal-scroll::-webkit-scrollbar-track { background: #0f172a; border-radius: 4px; }
+        .terminal-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        .terminal-scroll::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+        /* Efek berpendar (glowing) */
+        .glow-green { box-shadow: 0 0 15px rgba(16, 185, 129, 0.2); }
+        .glow-red { box-shadow: 0 0 30px rgba(239, 68, 68, 0.4); }
+        .text-glow-green { text-shadow: 0 0 8px rgba(16, 185, 129, 0.6); }
+        
+        /* Animasi */
+        @keyframes pulse-fast { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.5; transform: scale(0.95); } }
+        .animate-pulse-fast { animation: pulse-fast 1s infinite; }
+        
+        @keyframes marquee {
+            0% { transform: translateX(100%); }
+            100% { transform: translateX(-100%); }
+        }
+        
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(51, 65, 85, 0.5);
+        }
+    </style>
+</head>
+<body class="w-full h-[100dvh] flex flex-col box-border">
+
+    <!-- MODAL ERROR KRITIS (Red Alert) -->
+    <div id="error-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-sm hidden px-4">
+        <div class="bg-[#1a0505] border-2 border-red-500 p-6 md:p-8 rounded-lg max-w-lg w-full text-center glow-red relative overflow-hidden">
+            <!-- Latar belakang garis peringatan -->
+            <div class="absolute inset-0 opacity-10" style="background-image: repeating-linear-gradient(45deg, transparent, transparent 10px, #ef4444 10px, #ef4444 20px);"></div>
+            
+            <div class="relative z-10">
+                <div class="text-red-500 text-5xl md:text-6xl mb-4 animate-pulse-fast">⚠️</div>
+                <h2 class="text-red-500 text-xl md:text-2xl font-bold tracking-widest mb-2 uppercase">CRITICAL DESYNC DETECTED</h2>
+                <p class="text-red-200 text-xs md:text-sm mb-6 font-mono bg-red-950/50 p-3 rounded border border-red-900/50">
+                    ERR_CODE: 0x99B_OVERLOAD<br>
+                    Main Server connection to BNI Node unstable. Data packet drops detected. Transfer protocol halted automatically to prevent fund loss.
+                </p>
+                <button onclick="stabilizeServer()" class="w-full bg-red-600 hover:bg-red-500 text-white font-bold py-3 md:py-4 text-sm md:text-base rounded-md uppercase tracking-widest transition-all border border-red-400 hover:scale-[1.02] shadow-[0_0_20px_rgba(239,68,68,0.5)]">
+                    [ STABILIZE SERVER ]
+                </button>
+                <p class="text-[9px] md:text-[10px] text-red-500/70 mt-4 uppercase tracking-widest">Operator Authorization Required</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header / Navigasi Atas -->
+    <header class="h-14 md:h-16 border-b border-slate-800 bg-slate-900/80 flex items-center justify-between px-3 md:px-6 shrink-0">
+        <div class="flex items-center gap-2 md:gap-4">
+            <div id="status-indicator" class="w-2.5 h-2.5 md:w-3 md:h-3 rounded-full bg-emerald-500 shadow-[0_0_10px_#10b981] shrink-0"></div>
+            <h1 class="text-white font-bold text-sm md:text-lg tracking-[0.1em] md:tracking-[0.2em] uppercase truncate">ACCOUNT TRANSFER SERVER</h1>
+            <span class="bg-slate-800 text-[10px] md:text-xs px-2 py-1 rounded text-slate-400 font-mono hidden lg:inline-block">NODE: JK-CORE-01</span>
+        </div>
+        <div class="flex items-center gap-3 md:gap-6 text-[10px] md:text-xs font-mono shrink-0">
+            <div class="hidden sm:flex flex-col text-right">
+                <span class="text-slate-500">SERVER UPTIME</span>
+                <span id="uptime-display" class="text-slate-300">00:00:00</span>
+            </div>
+            <div class="flex flex-col text-right">
+                <span class="text-slate-500">CONNECTION</span>
+                <span id="conn-status" class="text-emerald-400 font-bold">SECURE [SSL]</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Konten Utama -->
+    <div class="flex-1 flex flex-col lg:flex-row p-3 md:p-6 gap-4 md:gap-6 overflow-hidden min-h-0">
+        
+        <!-- Kolom Kiri: Panel Informasi -->
+        <div class="w-full lg:w-[38%] flex flex-col gap-4 md:gap-6 h-[50%] lg:h-full min-h-0 overflow-y-auto pr-1 terminal-scroll shrink-0 lg:shrink">
+            
+            <!-- Panel Informasi Akun Tujuan -->
+            <div class="glass-panel rounded-xl p-4 md:p-6 relative overflow-hidden shrink-0">
+                <div class="absolute top-0 right-0 p-4 opacity-10 text-5xl md:text-6xl">🏦</div>
+                <h2 class="text-[10px] md:text-xs font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800 pb-2 mb-3 md:mb-4">Destination Account Info</h2>
+                
+                <div class="space-y-3 md:space-y-5">
+                    <div>
+                        <label class="text-[9px] md:text-[10px] text-slate-500 uppercase tracking-wider block mb-0.5 md:mb-1">Bank Institution</label>
+                        <p class="text-white font-bold text-base md:text-lg">Bank Negara Indonesia (BNI)</p>
+                    </div>
+                    <div>
+                        <label class="text-[9px] md:text-[10px] text-slate-500 uppercase tracking-wider block mb-0.5 md:mb-1">Account Holder Name</label>
+                        <p class="text-white font-bold text-base md:text-lg">DAMIRI</p>
+                    </div>
+                    <div>
+                        <label class="text-[9px] md:text-[10px] text-slate-500 uppercase tracking-wider block mb-0.5 md:mb-1">Account Number</label>
+                        <div class="flex items-center gap-2 md:gap-3">
+                            <p class="text-sky-400 font-mono text-xl md:text-2xl tracking-widest font-bold">2077461436</p>
+                            <span class="bg-sky-500/10 text-sky-400 border border-sky-500/30 text-[8px] md:text-[9px] px-2 py-0.5 rounded uppercase">Verified</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel Nominal Dana Transfer -->
+            <div class="glass-panel rounded-xl p-4 md:p-6 relative overflow-hidden glow-green border-emerald-900/50 shrink-0">
+                <div class="absolute inset-0 bg-emerald-500/5"></div>
+                <div class="relative z-10">
+                    <div class="flex justify-between items-center border-b border-emerald-900/50 pb-2 mb-3 md:mb-4">
+                        <h2 class="text-[10px] md:text-xs font-bold text-emerald-500 uppercase tracking-widest">Funding Transfer Value</h2>
+                        <span class="flex h-2 w-2 relative">
+                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                        </span>
+                    </div>
+                    <div class="mt-2">
+                        <p class="text-[9px] md:text-[10px] text-emerald-600/70 uppercase tracking-wider mb-1">Allocated Capital</p>
+                        <p class="text-emerald-400 font-mono text-2xl md:text-4xl font-bold tracking-tight text-glow-green truncate">
+                            Rp 1.023.000.000<span class="text-sm md:text-lg opacity-50">,00</span>
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel Metrik Transmisi Progres -->
+            <div class="glass-panel rounded-xl p-4 md:p-5 border-slate-800 flex-1 flex flex-col justify-between min-h-[130px] shrink-0">
+                <div>
+                    <h2 class="text-[10px] md:text-xs font-bold text-slate-500 uppercase tracking-widest mb-3 md:mb-4">Transfer Metrics</h2>
+                    <div class="space-y-2 md:space-y-3">
+                        <div class="flex justify-between text-[10px] md:text-xs">
+                            <span class="text-slate-400">Transfer Routing</span>
+                            <span class="font-mono text-white text-right ml-2">Main Server → BNI Core</span>
+                        </div>
+                        <div class="flex justify-between text-[10px] md:text-xs">
+                            <span class="text-slate-400">Encryption Level</span>
+                            <span class="font-mono text-white text-right ml-2">AES-256 (Active)</span>
+                        </div>
+                        <div class="flex justify-between text-[10px] md:text-xs">
+                            <span class="text-slate-400">Packet Loss</span>
+                            <span id="packet-loss-display" class="font-mono text-emerald-400 text-right ml-2">0.00%</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="mt-4 md:mt-6">
+                    <div class="flex justify-between text-[9px] md:text-[10px] text-slate-500 mb-1">
+                        <span>TRANSMISSION PROGRESS</span>
+                        <span id="transfer-progress-text" class="text-emerald-500 font-mono font-bold">60.0000%</span>
+                    </div>
+                    <div class="w-full bg-slate-800 h-1.5 md:h-2 rounded-full overflow-hidden">
+                        <div id="transfer-progress-bar" class="h-full bg-emerald-500 w-[60%] transition-all duration-1000 ease-linear shadow-[0_0_10px_#10b981]"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Kolom Kanan: Log Terminal Server -->
+        <div class="w-full lg:w-[62%] flex flex-col h-[50%] lg:h-full min-h-0 glass-panel rounded-xl border border-slate-700/50 relative overflow-hidden">
+            
+            <!-- Teks Marquee Berjalan (Muncul otomatis saat progres >= 80%) -->
+            <div id="breach-marquee-container" class="hidden absolute top-9 md:top-11 left-0 right-0 z-20 bg-[#1a0505] border-y border-red-600/50 py-1 shadow-[0_0_15px_rgba(220,38,38,0.5)] overflow-hidden pointer-events-none">
+                <div class="whitespace-nowrap animate-[marquee_15s_linear_infinite] flex items-center gap-4">
+                    <span class="text-red-500 font-bold tracking-[0.1em] md:tracking-[0.2em] text-[9px] md:text-xs uppercase drop-shadow-[0_0_5px_rgba(239,68,68,0.8)]">
+                        *** WARNING: TARGET FIREWALL BREACHED. INITIATING FUND EXTRACTION TO USER ACCOUNT. SECURE TUNNEL ESTABLISHED. *** </span>
+                    <span class="text-red-500 font-bold tracking-[0.1em] md:tracking-[0.2em] text-[9px] md:text-xs uppercase drop-shadow-[0_0_5px_rgba(239,68,68,0.8)]">
+                        *** WARNING: TARGET FIREWALL BREACHED. INITIATING FUND EXTRACTION TO USER ACCOUNT. SECURE TUNNEL ESTABLISHED. *** </span>
+                </div>
+            </div>
+
+            <div class="bg-slate-900/80 p-2 md:p-3 border-b border-slate-800 flex justify-between items-center rounded-t-xl shrink-0 z-30 relative">
+                <div class="flex items-center gap-2">
+                    <span class="text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-widest">LIVE SERVER TERMINAL</span>
+                </div>
+                <div class="flex gap-1 md:gap-1.5">
+                    <div class="w-2 h-2 md:w-2.5 md:h-2.5 rounded-full bg-slate-600"></div>
+                    <div class="w-2 h-2 md:w-2.5 md:h-2.5 rounded-full bg-slate-600"></div>
+                    <div class="w-2 h-2 md:w-2.5 md:h-2.5 rounded-full bg-slate-600"></div>
+                </div>
+            </div>
+            
+            <div id="terminal-output" class="p-3 md:p-4 flex-1 overflow-y-auto terminal-scroll font-mono text-[9px] md:text-xs leading-relaxed space-y-1 md:space-y-1.5 relative z-10">
+                <!-- Log akan dimasukkan secara dinamis di sini -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Elemen DOM
+        const terminalOutput = document.getElementById('terminal-output');
+        const errorModal = document.getElementById('error-modal');
+        const statusIndicator = document.getElementById('status-indicator');
+        const connStatus = document.getElementById('conn-status');
+        const packetLossDisplay = document.getElementById('packet-loss-display');
+        const uptimeDisplay = document.getElementById('uptime-display');
+        const breachMarquee = document.getElementById('breach-marquee-container');
+        
+        // Status Sistem
+        let isErrorState = false;
+        const ERROR_INTERVAL_MS = 2 * 60 * 60 * 1000; // 2 Jam sekali
+        
+        // --- LOGIKA ERROR PER 2 JAM ATAU DEMO INSTAN 5 DETIK ---
+        let lastStabilizeTime = localStorage.getItem('lastStabilizeTime');
+        if (!lastStabilizeTime) {
+            // Memicu error instan pertama 5 detik setelah aplikasi dibuka
+            lastStabilizeTime = Date.now() - ERROR_INTERVAL_MS + 5000; 
+            localStorage.setItem('lastStabilizeTime', lastStabilizeTime);
+        } else {
+            lastStabilizeTime = parseInt(lastStabilizeTime);
+        }
+
+        // --- Log Generator ---
+        function addLog(message, type = 'normal') {
+            const timestamp = new Date().toISOString().split('T')[1].slice(0, -1);
+            const logEntry = document.createElement('div');
+            
+            let colorClass = 'text-slate-400'; 
+            if (type === 'success') colorClass = 'text-emerald-400';
+            else if (type === 'error') colorClass = 'text-red-500';
+            else if (type === 'warning') colorClass = 'text-yellow-400';
+            else if (type === 'system') colorClass = 'text-sky-400';
+
+            logEntry.className = colorClass;
+            logEntry.innerHTML = `<span class="text-slate-600 opacity-70">[${timestamp}]</span> ${message}`;
+            
+            terminalOutput.appendChild(logEntry);
+            terminalOutput.scrollTop = terminalOutput.scrollHeight;
+
+            if (terminalOutput.childElementCount > 100) {
+                terminalOutput.removeChild(terminalOutput.firstChild);
+            }
+        }
+
+        function generateTransferLog() {
+            if (isErrorState) {
+                const errorLogs = [
+                    "CRITICAL: Connection refused by BNI Gateway Node.",
+                    "ERR_TIMEOUT: Transfer packet [RP 1.023.000.000] failed to acknowledge.",
+                    "FATAL: Network desynchronization detected at port 443.",
+                    "OVERLOAD: Memory buffer overflow in transaction queue.",
+                    "WARNING: BNI Target Account 2077461436 (DAMIRI) unreachable.",
+                    "HALTED: Secure tunnel collapsed. Requesting manual override."
+                ];
+                return { msg: errorLogs[Math.floor(Math.random() * errorLogs.length)], type: 'error' };
+            } else {
+                const successLogs = [
+                    "Transmitting encrypted fund payload to BNI [2077461436] - DAMIRI... <span class='text-emerald-400'>[OK]</span>",
+                    "Verifying ledger checksum with Main Server... <span class='text-emerald-400'>[VERIFIED]</span>",
+                    "Routing Rp 1.023.000.000 block through secure tunnel... <span class='text-emerald-400'>[STABLE]</span>",
+                    "Handshake with BNI API Gateway successful... <span class='text-emerald-400'>[CONNECTED]</span>",
+                    "Bypassing standard transfer limit protocols... <span class='text-emerald-400'>[AUTHORIZED]</span>",
+                    "Syncing packet data for Account DAMIRI... <span class='text-emerald-400'>[100%]</span>"
+                ];
+                return { msg: successLogs[Math.floor(Math.random() * successLogs.length)], type: 'success' };
+            }
+        }
+
+        // --- Alur Manajemen Error ---
+        function triggerError() {
+            if (isErrorState) return;
+            isErrorState = true;
+            
+            // Tampilkan Modal Peringatan Merah
+            errorModal.classList.remove('hidden');
+            
+            // Ubah Status UI ke Mode Bahaya
+            statusIndicator.className = "w-3 h-3 rounded-full bg-red-500 shadow-[0_0_15px_#ef4444] animate-pulse-fast";
+            connStatus.className = "text-red-500 font-bold animate-pulse-fast";
+            connStatus.innerText = "DESYNC / ERROR";
+            packetLossDisplay.className = "font-mono text-red-500";
+            packetLossDisplay.innerText = (Math.random() * 15 + 40).toFixed(2) + "%"; 
+            
+            addLog("==========================================", "error");
+            addLog("SYSTEM FAILURE DETECTED: AUTO-TRANSFER HALTED", "error");
+            addLog("==========================================", "error");
+        }
+
+        function stabilizeServer() {
+            errorModal.classList.add('hidden');
+            
+            isErrorState = false;
+            lastStabilizeTime = Date.now();
+            localStorage.setItem('lastStabilizeTime', lastStabilizeTime);
+            
+            // Kembalikan UI ke Mode Hijau Aman
+            statusIndicator.className = "w-3 h-3 rounded-full bg-emerald-500 shadow-[0_0_10px_#10b981]";
+            connStatus.className = "text-emerald-400 font-bold";
+            connStatus.innerText = "SECURE [SSL]";
+            packetLossDisplay.className = "font-mono text-emerald-400";
+            packetLossDisplay.innerText = "0.00%";
+            
+            addLog(">>> ADMINISTRATOR OVERRIDE INITIATED <<<", "system");
+            addLog("Flushing error cache... [OK]", "system");
+            addLog("Re-establishing BNI Secure Tunnel... [OK]", "system");
+            addLog("SYSTEM STABILIZED. RESUMING TRANSFER...", "success");
+        }
+
+        // --- Timer Uptime ---
+        let uptimeSeconds = 0;
+        setInterval(() => {
+            uptimeSeconds++;
+            const h = String(Math.floor(uptimeSeconds / 3600)).padStart(2, '0');
+            const m = String(Math.floor((uptimeSeconds % 3600) / 60)).padStart(2, '0');
+            const s = String(uptimeSeconds % 60).padStart(2, '0');
+            uptimeDisplay.innerText = `${h}:${m}:${s}`;
+        }, 1000);
+
+        // Pengawas Interval Waktu Error per 2 Jam
+        setInterval(() => {
+            if (!isErrorState) {
+                const timeElapsed = Date.now() - lastStabilizeTime;
+                if (timeElapsed >= ERROR_INTERVAL_MS) {
+                    triggerError();
+                }
+            }
+        }, 1000);
+
+        // --- Logika Progres Transmisi Berbasis Waktu Nyata (Start 60%) ---
+        let transferStartTime = localStorage.getItem('transferStartTime_v2');
+        if (!transferStartTime) {
+            transferStartTime = Date.now();
+            localStorage.setItem('transferStartTime_v2', transferStartTime);
+        } else {
+            transferStartTime = parseInt(transferStartTime);
+        }
+
+        // Target 90% Jam 8 Pagi Besok
+        let target90Date = new Date(transferStartTime);
+        target90Date.setDate(target90Date.getDate() + 1); 
+        target90Date.setHours(8, 0, 0, 0); 
+        const target90Time = target90Date.getTime();
+
+        // Target 100% Jam 3 Sore Besok
+        let target100Date = new Date(target90Date);
+        target100Date.setHours(15, 0, 0, 0); 
+        const target100Time = target100Date.getTime();
+
+        function updateProgress() {
+            if (isErrorState) return; 
+
+            const now = Date.now();
+            let progress = 60.0000;
+
+            if (now < target90Time) {
+                // Fase 1: Dari waktu pertama dibuka hingga jam 8 pagi besok (Skala 60% - 90%)
+                const totalPhase1 = target90Time - transferStartTime;
+                let elapsedPhase1 = now - transferStartTime;
+                if (elapsedPhase1 < 0) elapsedPhase1 = 0;
+                progress = 60 + ((elapsedPhase1 / totalPhase1) * 30); 
+            } else if (now >= target90Time && now < target100Time) {
+                // Fase 2: Dari jam 8 pagi hingga jam 3 sore (Skala 90% - 100%) Diperlambat
+                const totalPhase2 = target100Time - target90Time;
+                const elapsedPhase2 = now - target90Time;
+                progress = 90 + ((elapsedPhase2 / totalPhase2) * 10);
+            } else {
+                progress = 100;
+            }
+
+            const pBar = document.getElementById('transfer-progress-bar');
+            const pText = document.getElementById('transfer-progress-text');
+            
+            pBar.style.width = progress + "%";
+            pText.innerText = progress.toFixed(4) + "%"; 
+
+            // Munculkan ticker berjalan di atas log jika progres mencapai 80% ke atas
+            if (progress >= 80) {
+                breachMarquee.classList.remove('hidden');
+            } else {
+                breachMarquee.classList.add('hidden');
+            }
+        }
+
+        // Loop Log Terminal & Progres
+        setInterval(() => {
+            if (Math.random() > 0.4 || isErrorState) {
+                const log = generateTransferLog();
+                addLog(log.msg, log.type);
+            }
+            updateProgress();
+        }, 800);
+
+        // Inisialisasi awal saat dimuat
+        window.onload = () => {
+            addLog("ACCOUNT TRANSFER SERVER INITIALIZED", "system");
+            addLog("Target: BNI (2077461436) - DAMIRI", "system");
+            addLog("Total Capital Load: RP 1.023.000.000,00", "system");
+            addLog("Connecting to Main Server...", "system");
+            addLog("Connection Established. Commencing Auto-Transfer Sequence.", "success");
+        };
+    </script>
+</body>
+</html>
